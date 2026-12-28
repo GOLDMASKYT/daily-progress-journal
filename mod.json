@@ -1,0 +1,22 @@
+{
+  "geode": "6.1.0",
+  "gd": {
+    "win": "2.2091",
+    "android": "2.2091",
+    "mac": "2.2091",
+    "ios": "2.2091"
+  },
+  "id": "xgoldengd.daily-progress-journal",
+  "name": "Daily Progress Journal",
+  "version": "v1.0.0",
+  "developer": "XGOLDENGD",
+  "description": "Track your daily level progress, analyze chokepoints, and organize your runs into custom folders directly in-game.",
+  "tags": ["gameplay", "interface", "utility", "enhancement", "offline"],
+  "links": {
+    "homepage": "https://www.youtube.com/@X_GOLDENGD",
+    "community": "https://www.tiktok.com/@x_goldengd"
+  },
+  "dependencies": {
+    "geode.node-ids": ">=1.22.0"
+  }
+}
