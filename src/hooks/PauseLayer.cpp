@@ -30,7 +30,8 @@ class $modify(DpjPauseLayer, PauseLayer) {
         auto* statsSprite = CCSprite::createWithSpriteFrameName("GJ_statsBtn_001.png");
         if (!statsSprite) return;
 
-        if (dpj::session().hasUnsavedSessionProgress) {
+        bool showUnsavedBadge = Mod::get()->getSettingValue<bool>("show-unsaved-badge");
+        if (showUnsavedBadge && dpj::session().hasUnsavedSessionProgress) {
             if (auto* dot = CCSprite::createWithSpriteFrameName("uiDot_001.png")) {
                 dot->setColor({90, 255, 120});
                 dot->setScale(1.15f);
@@ -64,7 +65,8 @@ class $modify(DpjPauseLayer, PauseLayer) {
     void onJournalButton(CCObject*) {
         dpj::syncLiveProgress();
         auto& s = dpj::session();
-        if (s.active && s.hasUnsavedSessionProgress) {
+        bool askOnPause = Mod::get()->getSettingValue<bool>("ask-on-pause");
+        if (askOnPause && s.active && s.hasUnsavedSessionProgress) {
             this->showSavePrompt();
         } else {
             if (auto* popup = dpj::StatsPopup::create()) {
@@ -102,7 +104,7 @@ class $modify(DpjPauseLayer, PauseLayer) {
             content += ".";
         }
         content += fmt::format(
-            "\nSave this daily progress to folder '<cg>{}</cg>'?",
+            "\nSave this daily progress to folder '<cg>{}</c>'?",
             folderName
         );
 

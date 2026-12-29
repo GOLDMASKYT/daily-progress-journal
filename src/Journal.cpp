@@ -16,6 +16,7 @@ namespace dpj {
 namespace {
 
 int g_entrySerial = 0;
+int g_folderSerial = 0;
 
 std::tm localNowTm() {
     auto now = std::chrono::system_clock::now();
@@ -59,11 +60,12 @@ bool sameRun(RunRecord const& a, RunRecord const& b) {
 }
 
 std::string runsSummary(std::vector<RunRecord> const& runs, size_t maxCount) {
+    int minGain = minValidPercentGain();
     std::string out;
     size_t shown = 0;
     for (auto const& run : runs) {
         if (shown >= maxCount) break;
-        if (run.toPercent - run.fromPercent < 1) continue;
+        if (run.toPercent - run.fromPercent < minGain) continue;
         if (!out.empty()) out += ", ";
         out += fmt::format("{}% -> {}%{}", run.fromPercent, run.toPercent, run.practice ? " (Practice)" : "");
         ++shown;
@@ -73,6 +75,10 @@ std::string runsSummary(std::vector<RunRecord> const& runs, size_t maxCount) {
 
 asp::fs::Path journalFilePath() {
     return Mod::get()->getSaveDir() / "journal.json";
+}
+
+std::string makeFolderId() {
+    return fmt::format("f-{}-{}", nowMilliseconds(), ++g_folderSerial);
 }
 
 int readInt(matjson::Value const& value) {
@@ -91,6 +97,11 @@ std::string trimText(std::string const& input) {
         --end;
     }
     return input.substr(start, end - start);
+}
+
+int maxRunsPerEntry() {
+    int value = static_cast<int>(Mod::get()->getSettingValue<int64_t>("max-runs-in-entry"));
+    return std::clamp(value, 1, 15);
 }
 
 Journal& Journal::get() {
@@ -128,6 +139,8 @@ void Journal::load() {
         if (!folderVal.isObject()) continue;
 
         Folder folder;
+        folder.id = folderVal["id"].asString().unwrapOr("");
+        folder.parentId = folderVal["parentId"].asString().unwrapOr("");
         folder.name = folderVal["name"].asString().unwrapOr("Folder");
         if (trimText(folder.name).empty()) folder.name = "Folder";
         folder.levelID = readInt(folderVal["levelId"]);
@@ -193,15 +206,73 @@ void Journal::load() {
         }
         m_folders.push_back(std::move(folder));
     }
+
+    // Backward compatibility with old journals (no id/parentId): assign stable unique ids.
+    auto hasId = [this](std::string const& id) {
+        if (id.empty()) return false;
+        for (auto const& existing : m_folders) {
+            if (existing.id == id) return true;
+        }
+        return false;
+    };
+    std::vector<std::string> assignedIds;
+    for (auto& folder : m_folders) {
+        bool duplicate = !folder.id.empty()
+            && std::find(assignedIds.begin(), assignedIds.end(), folder.id) != assignedIds.end();
+        if (folder.id.empty() || duplicate) {
+            std::string newId;
+            do {
+                newId = makeFolderId();
+            } while (hasId(newId)
+                || std::find(assignedIds.begin(), assignedIds.end(), newId) != assignedIds.end());
+            folder.id = newId;
+        }
+        assignedIds.push_back(folder.id);
+    }
+
+    auto indexOfId = [this](std::string const& id) -> int {
+        for (size_t i = 0; i < m_folders.size(); ++i) {
+            if (m_folders[i].id == id) return static_cast<int>(i);
+        }
+        return -1;
+    };
+
+    // Sanitize parent references: drop missing parents, self-parenting and cycles.
+    for (auto& folder : m_folders) {
+        if (folder.parentId.empty()) continue;
+        if (folder.parentId == folder.id) {
+            folder.parentId.clear();
+            continue;
+        }
+        int parentIdx = indexOfId(folder.parentId);
+        if (parentIdx < 0) {
+            folder.parentId.clear();
+            continue;
+        }
+        bool cycle = false;
+        std::string current = folder.parentId;
+        for (size_t guard = 0; guard <= m_folders.size() && !current.empty(); ++guard) {
+            if (current == folder.id) {
+                cycle = true;
+                break;
+            }
+            int idx = indexOfId(current);
+            if (idx < 0) break;
+            current = m_folders[idx].parentId;
+        }
+        if (cycle) folder.parentId.clear();
+    }
 }
 
 void Journal::save() {
     matjson::Value root = matjson::Value::object();
-    root["version"] = 1;
+    root["version"] = 2;
 
     matjson::Value foldersArray = matjson::Value::array();
     for (auto const& folder : m_folders) {
         matjson::Value folderObj = matjson::Value::object();
+        folderObj["id"] = folder.id;
+        folderObj["parentId"] = folder.parentId;
         folderObj["name"] = folder.name;
         folderObj["levelId"] = folder.levelID;
         folderObj["createdAt"] = static_cast<double>(folder.createdAt);
@@ -278,13 +349,124 @@ Folder* Journal::findFolderByName(std::string const& name) {
     return nullptr;
 }
 
-Folder* Journal::createFolder(std::string const& rawName, int levelID) {
+Folder* Journal::findFolderById(std::string const& id) {
+    if (id.empty()) return nullptr;
+    for (auto& folder : m_folders) {
+        if (folder.id == id) return &folder;
+    }
+    return nullptr;
+}
+
+Folder const* Journal::findFolderById(std::string const& id) const {
+    if (id.empty()) return nullptr;
+    for (auto const& folder : m_folders) {
+        if (folder.id == id) return &folder;
+    }
+    return nullptr;
+}
+
+int Journal::folderIndexById(std::string const& id) const {
+    if (id.empty()) return -1;
+    for (size_t i = 0; i < m_folders.size(); ++i) {
+        if (m_folders[i].id == id) return static_cast<int>(i);
+    }
+    return -1;
+}
+
+std::vector<int> Journal::childFolderIndices(std::string const& parentId) const {
+    std::vector<int> out;
+    for (size_t i = 0; i < m_folders.size(); ++i) {
+        if (m_folders[i].parentId == parentId) out.push_back(static_cast<int>(i));
+    }
+    return out;
+}
+
+std::vector<int> Journal::descendantFolderIndices(int folderIndex) const {
+    std::vector<int> out;
+    if (folderIndex < 0 || folderIndex >= static_cast<int>(m_folders.size())) return out;
+
+    std::vector<std::string> queue;
+    queue.push_back(m_folders[folderIndex].id);
+    while (!queue.empty()) {
+        std::string current = queue.back();
+        queue.pop_back();
+        for (size_t i = 0; i < m_folders.size(); ++i) {
+            if (static_cast<int>(i) == folderIndex) continue;
+            if (m_folders[i].parentId != current) continue;
+            if (std::find(out.begin(), out.end(), static_cast<int>(i)) != out.end()) continue;
+            out.push_back(static_cast<int>(i));
+            queue.push_back(m_folders[i].id);
+        }
+    }
+    return out;
+}
+
+int Journal::folderTotalEntries(Folder const& folder) const {
+    int total = static_cast<int>(folder.entries.size());
+    std::vector<std::string> stack;
+    std::vector<std::string> visited;
+    if (!folder.id.empty()) {
+        stack.push_back(folder.id);
+        visited.push_back(folder.id);
+    }
+    while (!stack.empty()) {
+        std::string current = stack.back();
+        stack.pop_back();
+        for (auto const& child : m_folders) {
+            if (child.parentId != current) continue;
+            if (std::find(visited.begin(), visited.end(), child.id) != visited.end()) continue;
+            visited.push_back(child.id);
+            total += static_cast<int>(child.entries.size());
+            stack.push_back(child.id);
+        }
+    }
+    return total;
+}
+
+bool Journal::moveFolder(int folderIndex, std::string const& newParentId) {
+    if (folderIndex < 0 || folderIndex >= static_cast<int>(m_folders.size())) return false;
+    if (!newParentId.empty()) {
+        if (newParentId == m_folders[folderIndex].id) return false;
+        int destination = folderIndexById(newParentId);
+        if (destination < 0 || destination == folderIndex) return false;
+        auto descendants = descendantFolderIndices(folderIndex);
+        if (std::find(descendants.begin(), descendants.end(), destination) != descendants.end()) {
+            return false;
+        }
+    }
+
+    // Do not create two siblings with the same name inside the destination folder.
+    std::string lowered = toLower(trimText(m_folders[folderIndex].name));
+    for (size_t i = 0; i < m_folders.size(); ++i) {
+        if (static_cast<int>(i) == folderIndex) continue;
+        if (m_folders[i].parentId == newParentId && toLower(m_folders[i].name) == lowered) {
+            return false;
+        }
+    }
+
+    m_folders[folderIndex].parentId = newParentId;
+    return true;
+}
+
+Folder* Journal::createFolder(std::string const& rawName, int levelID, std::string const& parentId) {
     std::string name = trimText(rawName);
     if (name.empty()) return nullptr;
     if (name.size() > 32) name = name.substr(0, 32);
-    if (findFolderByName(name)) return nullptr;
+
+    // Validate the parent (must exist when non-empty).
+    if (!parentId.empty() && folderIndexById(parentId) < 0) return nullptr;
+
+    // Duplicate names are rejected only within the same parent folder.
+    std::string lowered = toLower(name);
+    for (auto const& folder : m_folders) {
+        if (folder.parentId == parentId && toLower(folder.name) == lowered) return nullptr;
+    }
 
     Folder folder;
+    do {
+        folder.id = makeFolderId();
+    } while (folderIndexById(folder.id) >= 0);
+    folder.parentId = parentId;
     folder.name = name;
     folder.levelID = levelID;
     folder.createdAt = nowSeconds();
@@ -307,7 +489,8 @@ Folder* Journal::getOrCreateLevelFolder(std::string const& levelName, int levelI
 bool Journal::saveSession(Session const& session, Folder& folder) {
     std::tm tm = localNowTm();
     long long timestamp = nowMilliseconds();
-    bool pendingValid = !session.attemptRecorded && session.currentAttemptPercent - session.attemptStartPercent >= 1;
+    int minGain = minValidPercentGain();
+    bool pendingValid = !session.attemptRecorded && session.currentAttemptPercent - session.attemptStartPercent >= minGain;
 
     JournalEntry entry;
     entry.id = fmt::format("{}-{}", timestamp, ++g_entrySerial);
@@ -319,8 +502,8 @@ bool Journal::saveSession(Session const& session, Folder& folder) {
     entry.totalAttempts = session.totalAttempts + (pendingValid ? 1 : 0);
     entry.validAttempts = session.validAttempts + (pendingValid ? 1 : 0);
 
-    auto appendRun = [&entry](RunRecord const& run) {
-        if (run.toPercent - run.fromPercent < 1) return;
+    auto appendRun = [&entry, minGain](RunRecord const& run) {
+        if (run.toPercent - run.fromPercent < minGain) return;
         for (auto const& existingRun : entry.runs) {
             if (sameRun(existingRun, run)) return;
         }
@@ -331,16 +514,27 @@ bool Journal::saveSession(Session const& session, Folder& folder) {
     for (auto const& run : session.runs) {
         appendRun(run);
     }
-    if (!session.attemptRecorded && session.currentAttemptPercent - session.attemptStartPercent >= 1) {
+    if (!session.attemptRecorded && session.currentAttemptPercent - session.attemptStartPercent >= minGain) {
         appendRun(RunRecord{session.attemptStartPercent, session.currentAttemptPercent, session.currentAttemptPractice});
     }
     // Safety net: if the session has a valid best but no run stored, keep a 0% -> best run.
-    if (entry.runs.empty() && entry.bestPercent >= 1) {
+    if (entry.runs.empty() && entry.bestPercent >= minGain) {
         appendRun(RunRecord{0, entry.bestPercent, session.currentAttemptPractice});
     }
 
     entry.deathMap = session.deathMap;
     entry.deathsByMode = session.deathsByMode;
+
+    // Keep only the top runs (highest end %) up to the configured limit.
+    std::sort(entry.runs.begin(), entry.runs.end(), [](RunRecord const& a, RunRecord const& b) {
+        if (a.toPercent != b.toPercent) return a.toPercent > b.toPercent;
+        if (a.fromPercent != b.fromPercent) return a.fromPercent < b.fromPercent;
+        return static_cast<int>(a.practice) < static_cast<int>(b.practice);
+    });
+    size_t maxRuns = static_cast<size_t>(maxRunsPerEntry());
+    if (entry.runs.size() > maxRuns) {
+        entry.runs.resize(maxRuns);
+    }
 
     // Every confirmation is stored as its own history entry (newest first),
     // so saving the same session multiple times keeps every snapshot.
@@ -357,14 +551,45 @@ void Journal::deleteEntry(int folderIndex, int entryIndex) {
 
 void Journal::deleteFolder(int folderIndex) {
     if (folderIndex < 0 || folderIndex >= static_cast<int>(m_folders.size())) return;
-    m_folders.erase(m_folders.begin() + folderIndex);
+    // Cascade: delete the folder together with all of its subfolders.
+    auto all = descendantFolderIndices(folderIndex);
+    all.push_back(folderIndex);
+    std::sort(all.begin(), all.end());
+    all.erase(std::unique(all.begin(), all.end()), all.end());
+    for (auto it = all.rbegin(); it != all.rend(); ++it) {
+        if (*it >= 0 && *it < static_cast<int>(m_folders.size())) {
+            m_folders.erase(m_folders.begin() + *it);
+        }
+    }
 }
 
 int Journal::folderBest(Folder const& folder) const {
-    int best = 0;
-    for (auto const& entry : folder.entries) {
-        best = std::max(best, entry.bestPercent);
-        if (entry.completed) best = std::max(best, 100);
+    auto ownBest = [](Folder const& f) {
+        int best = 0;
+        for (auto const& entry : f.entries) {
+            best = std::max(best, entry.bestPercent);
+            if (entry.completed) best = std::max(best, 100);
+        }
+        return best;
+    };
+
+    int best = ownBest(folder);
+    std::vector<std::string> stack;
+    std::vector<std::string> visited;
+    if (!folder.id.empty()) {
+        stack.push_back(folder.id);
+        visited.push_back(folder.id);
+    }
+    while (!stack.empty()) {
+        std::string current = stack.back();
+        stack.pop_back();
+        for (auto const& child : m_folders) {
+            if (child.parentId != current) continue;
+            if (std::find(visited.begin(), visited.end(), child.id) != visited.end()) continue;
+            visited.push_back(child.id);
+            best = std::max(best, ownBest(child));
+            stack.push_back(child.id);
+        }
     }
     return best;
 }
@@ -415,8 +640,8 @@ std::string Journal::buildDiaryText(Session const& session) const {
             out += "  (no saved entries)\n";
         }
         for (auto const& entry : folder.entries) {
-            std::string runsText = runsSummary(entry.runs, 8);
-            if (runsText == "none" && entry.bestPercent >= 1) {
+            std::string runsText = runsSummary(entry.runs, static_cast<size_t>(maxRunsPerEntry()));
+            if (runsText == "none" && entry.bestPercent >= minValidPercentGain()) {
                 runsText = fmt::format("0% -> {}%", entry.bestPercent);
             }
             out += fmt::format("  [{} {}] Best: {}%{} | Valid attempts: {}/{} | Runs: {}\n",

@@ -8,13 +8,56 @@
   },
   "id": "xgoldengd.daily-progress-journal",
   "name": "Daily Progress Journal",
-  "version": "v1.0.0",
+  "version": "v1.1.0",
   "developer": "XGOLDENGD",
   "description": "Track your daily level progress, analyze chokepoints, and organize your runs into custom folders directly in-game.",
   "tags": ["gameplay", "interface", "utility", "enhancement", "offline"],
   "links": {
     "homepage": "https://www.youtube.com/@X_GOLDENGD",
-    "community": "https://www.tiktok.com/@x_goldengd"
+    "community": "https://www.tiktok.com/@x_goldengd",
+    "source": "https://github.com/GOLDMASKYT/daily-progress-journal"
+  },
+  "settings": {
+    "min-valid-percent": {
+      "type": "int",
+      "name": "Minimum Valid Run (%)",
+      "description": "Minimum percentage gain required to count an attempt as a valid run.",
+      "default": 1,
+      "min": 1,
+      "max": 25
+    },
+    "ask-on-pause": {
+      "type": "bool",
+      "name": "Ask to Save on Pause",
+      "description": "Show a confirmation popup to save your daily progress when clicking the mod icon in the pause menu.",
+      "default": true
+    },
+    "auto-save-on-complete": {
+      "type": "bool",
+      "name": "Auto-Save on 100% Completion",
+      "description": "Automatically save your progress to the level folder when you beat a level at 100%.",
+      "default": true
+    },
+    "ignore-practice-mode": {
+      "type": "bool",
+      "name": "Ignore Practice Mode",
+      "description": "If enabled, runs and deaths in Practice Mode will not be tracked in your session stats.",
+      "default": false
+    },
+    "show-unsaved-badge": {
+      "type": "bool",
+      "name": "Show Unsaved Progress Dot",
+      "description": "Show a green notification dot on the mod icon in the pause menu when you have unsaved progress.",
+      "default": true
+    },
+    "max-runs-in-entry": {
+      "type": "int",
+      "name": "Max Runs Saved per Entry",
+      "description": "Maximum number of top runs displayed and saved inside each journal entry.",
+      "default": 5,
+      "min": 1,
+      "max": 15
+    }
   },
   "dependencies": {
     "geode.node-ids": ">=1.22.0"

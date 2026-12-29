@@ -1,11 +1,19 @@
-# 1.0.0
+# Changelog
 
-- Initial release of Daily Progress Journal.
-- Automatic per-level session tracking (best percent, total/valid attempts, significant runs, 0–99% death map, most critical gamemode).
-- Pause menu button with official stats icon and unsaved-progress confirm popup ("No" / "Yes").
-- Auto-created level folders matched by level ID or exact level name.
-- Two-tab stats popup: current session analytics and folder/journal history.
-- Death heatmap, Top 3 Chokepoints, Today's Top Runs, manual save button.
-- Custom folder creation with optional immediate session save.
-- Per-folder history: every save confirmation is stored as its own timestamped entry (newest first) with single-entry deletion, red X folder deletion with confirmation popup, and "Copy Journal" clipboard export.
-- Persistent local storage in `journal.json`.
+## v1.1.0
+* **Subfolders & Move Folder system**: organize level folders inside parent category folders with hierarchical navigation in *Folders & History*, subfolder indicators (`N folders | M saves`), nested folder creation with **+ New Folder**, and a **Move** button on every folder row opening a destination picker (including **Main Root (Top Level)** for nested folders)
+* **Ignore Practice Mode** setting: optionally skip runs, deaths and attempts made in Practice Mode from session stats
+* **Show Unsaved Progress Dot** setting: toggle the green notification dot on the pause menu mod icon when you have unsaved progress
+* **Max Runs Saved per Entry** setting: configure how many top runs are saved and displayed inside each journal entry (1 to 15, default 5)
+
+## v1.0.1
+* Live **Search Bar** in *Folders & History* to filter level folders instantly
+* **Multi-Select & Select All** mode for both folders and saved entries, plus confirmation popups for single and bulk deletions
+* High-contrast **Saves & Best %** folder badges and reordered action buttons
+* Scrollable **Current Session** view with **Advanced Analytics** (Consistency Score over last 20 valid attempts, Effective Session Playtime, and Gamemode Death Breakdown)
+* Golden **100% (COMPLETED)** badge for completed runs in history
+* Configurable **Mod Settings** (Minimum Valid Run %, Ask to Save on Pause, Auto-Save on 100%) and official GitHub source link
+
+## v1.0.0
+* Initial release for Geometry Dash 2.2091 (Geode v6.x)
+* Daily progress tracking with automatic folder organization and death heatmaps

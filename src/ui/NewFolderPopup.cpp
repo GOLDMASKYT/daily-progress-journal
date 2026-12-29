@@ -9,9 +9,12 @@ using namespace geode::prelude;
 
 namespace dpj {
 
-NewFolderPopup* NewFolderPopup::create(geode::Function<bool(std::string const&, bool)> onConfirm) {
+NewFolderPopup* NewFolderPopup::create(
+    geode::Function<bool(std::string const&, bool)> onConfirm,
+    std::string const& parentName
+) {
     auto* ret = new NewFolderPopup();
-    if (ret->init(std::move(onConfirm))) {
+    if (ret->init(std::move(onConfirm), parentName)) {
         ret->autorelease();
         return ret;
     }
@@ -19,9 +22,14 @@ NewFolderPopup* NewFolderPopup::create(geode::Function<bool(std::string const&, 
     return nullptr;
 }
 
-bool NewFolderPopup::init(geode::Function<bool(std::string const&, bool)> onConfirm) {
+bool NewFolderPopup::init(
+    geode::Function<bool(std::string const&, bool)> onConfirm,
+    std::string const& parentName
+) {
     if (!Popup::init(330.f, 190.f, "GJ_square01.png")) return false;
-    this->setTitle("New Folder");
+
+    bool isSubfolder = !parentName.empty();
+    this->setTitle(isSubfolder ? "New Subfolder" : "New Folder");
 
     m_onConfirm = std::move(onConfirm);
 
@@ -35,12 +43,16 @@ bool NewFolderPopup::init(geode::Function<bool(std::string const&, bool)> onConf
         m_mainLayer->addChild(card, 1);
     }
 
-    auto* info = Label::create(std::string("Folder name:"), "bigFont.fnt");
+    std::string infoText = isSubfolder
+        ? ("Folder name (inside " + parentName + "):")
+        : std::string("Folder name:");
+    auto* info = Label::create(infoText, "bigFont.fnt");
     if (info) {
         info->setScale(0.32f);
         info->setColor({255, 224, 130});
         info->setAnchorPoint({0.f, 0.5f});
         info->setPosition({32.f, 140.f});
+        info->setLimitLabelWidth(266.f, 0.32f, 0.22f);
         m_mainLayer->addChild(info, 2);
     }
 

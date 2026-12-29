@@ -155,7 +155,7 @@ int percentGain(Session const& s, int endPercent) {
 void addProgressRun(Session& s, int from, int to, bool practice) {
     from = clampPercent(from);
     to = clampPercent(to);
-    if (to - from >= 1) {
+    if (to - from >= minValidPercentGain()) {
         s.runs.push_back(RunRecord{from, to, practice});
     }
 }
@@ -176,16 +176,62 @@ void refreshUnsavedFlag(Session& s) {
 void acknowledgeCurrentProgress(Session& s) {
     s.hasUnsavedSessionProgress = false;
     s.acknowledgedBest = std::max(s.acknowledgedBest, s.bestPercent);
-    int pendingValid = (!s.attemptRecorded && s.currentAttemptPercent - s.attemptStartPercent >= 1) ? 1 : 0;
+    int pendingValid = (!s.attemptRecorded && s.currentAttemptPercent - s.attemptStartPercent >= minValidPercentGain()) ? 1 : 0;
     s.acknowledgedValidAttempts = std::max(s.acknowledgedValidAttempts, s.validAttempts + pendingValid);
     if (s.completed) {
         s.acknowledgedCompleted = true;
     }
 }
+
+bool ignorePracticeEnabled() {
+    return Mod::get()->getSettingValue<bool>("ignore-practice-mode");
+}
+
+bool shouldIgnorePractice(PlayLayer* layer) {
+    return layer && layer->m_isPracticeMode && ignorePracticeEnabled();
+}
+
+bool shouldIgnorePracticeFlag(bool practice) {
+    return practice && ignorePracticeEnabled();
+}
 } // namespace
 
 Session& session() {
     return g_session;
+}
+
+int minValidPercentGain() {
+    int value = static_cast<int>(Mod::get()->getSettingValue<int64_t>("min-valid-percent"));
+    return std::clamp(value, 1, 100);
+}
+
+// Accumulated from PlayLayer::postUpdate() only while the game is not paused.
+void accumulatePlaytime(float dt) {
+    Session& s = g_session;
+    if (!s.active || dt <= 0.f) return;
+    // Clamp frame hitches so a lag spike cannot inflate the tracked playtime.
+    s.playtimeSeconds += std::min(dt, 0.1f);
+}
+
+// Average end percentage of the last `maxCount` valid runs (including the current live
+// attempt if it already gained enough). Returns -1 when there are no valid runs yet.
+float recentValidRunsAverage(Session const& s, size_t maxCount) {
+    if (maxCount == 0) return -1.f;
+    int minGain = minValidPercentGain();
+    std::vector<RunRecord> all = s.runs;
+    if (!s.attemptRecorded && s.currentAttemptPercent - s.attemptStartPercent >= minGain) {
+        all.push_back(RunRecord{s.attemptStartPercent, s.currentAttemptPercent, s.currentAttemptPractice});
+    }
+
+    double sum = 0.0;
+    size_t count = 0;
+    for (auto it = all.rbegin(); it != all.rend() && count < maxCount; ++it) {
+        if (it->toPercent - it->fromPercent < minGain) continue;
+        sum += it->toPercent;
+        ++count;
+    }
+    if (count == 0) return -1.f;
+    return static_cast<float>(sum / static_cast<double>(count));
 }
 
 void beginSession(std::string const& levelName, int levelID) {
@@ -260,6 +306,13 @@ void syncLiveProgress() {
     Session& s = g_session;
     if (!s.active) return;
 
+    // With Ignore Practice Mode enabled, never let a live practice run (or a
+    // checkpoint percent) leak into the tracked session statistics.
+    if (shouldIgnorePractice(g_activeLayer)) {
+        refreshUnsavedFlag(s);
+        return;
+    }
+
     if (!s.attemptRecorded) {
         int live = safeCurrentPercent(g_activeLayer, g_activeLayer->m_player1);
         s.currentAttemptMaxPercent = std::max(s.currentAttemptMaxPercent, live);
@@ -278,6 +331,7 @@ void syncLiveProgress() {
 void onLiveFrame(int percent, int gameMode, bool practice) {
     Session& s = g_session;
     if (!s.active || s.attemptRecorded) return;
+    if (shouldIgnorePracticeFlag(practice)) return;
 
     int pct = clampPercent(percent);
     s.currentAttemptPractice = practice;
@@ -297,6 +351,7 @@ void onLiveFrame(int percent, int gameMode, bool practice) {
 void onAttemptReset(PlayLayer* layer, int knownPercent) {
     Session& s = g_session;
     if (!s.active || s.attemptRecorded) return;
+    if (shouldIgnorePractice(layer)) return;
 
     int pct = std::max(s.currentAttemptPercent, s.currentAttemptMaxPercent);
     if (knownPercent >= 0) {
@@ -310,7 +365,7 @@ void onAttemptReset(PlayLayer* layer, int knownPercent) {
     s.currentAttemptPercent = pct;
     s.currentAttemptMaxPercent = 0;
 
-    if (percentGain(s, pct) >= 1) {
+    if (percentGain(s, pct) >= minValidPercentGain()) {
         s.totalAttempts++;
         s.validAttempts++;
         addProgressRun(s, s.attemptStartPercent, pct, s.currentAttemptPractice);
@@ -323,6 +378,7 @@ void onAttemptReset(PlayLayer* layer, int knownPercent) {
 void onAttemptStarted(int startPercent) {
     Session& s = g_session;
     if (!s.active) return;
+    if (shouldIgnorePractice(g_activeLayer)) return;
 
     s.attemptStartPercent = clampPercent(startPercent);
     s.currentAttemptPercent = s.attemptStartPercent;
@@ -335,6 +391,7 @@ void onAttemptStarted(int startPercent) {
 void onCheckpointLoaded(int percent, bool practice, int gameMode) {
     Session& s = g_session;
     if (!s.active) return;
+    if (shouldIgnorePracticeFlag(practice)) return;
 
     int pct = clampPercent(percent);
     s.attemptStartPercent = pct;
@@ -350,6 +407,7 @@ void onCheckpointLoaded(int percent, bool practice, int gameMode) {
 void onPlayerDeath(int percent, int gameMode, bool practice) {
     Session& s = g_session;
     if (!s.active || s.attemptRecorded) return;
+    if (shouldIgnorePracticeFlag(practice)) return;
 
     // Never go below the highest percent observed live during this attempt.
     int pct = clampPercent(std::max(percent, s.currentAttemptMaxPercent));
@@ -363,7 +421,7 @@ void onPlayerDeath(int percent, int gameMode, bool practice) {
     s.totalAttempts++;
     s.deathsByMode[mode]++;
 
-    if (percentGain(s, pct) >= 1) {
+    if (percentGain(s, pct) >= minValidPercentGain()) {
         s.validAttempts++;
         s.deathMap[std::min(pct, 99)]++;
         addProgressRun(s, s.attemptStartPercent, pct, practice);
@@ -376,6 +434,7 @@ void onPlayerDeath(int percent, int gameMode, bool practice) {
 void onLevelComplete(int gameMode, bool practice) {
     Session& s = g_session;
     if (!s.active) return;
+    if (shouldIgnorePracticeFlag(practice)) return;
 
     int mode = clampMode(gameMode);
     if (!s.attemptRecorded) {
@@ -395,7 +454,7 @@ void onLevelComplete(int gameMode, bool practice) {
 
 void onQuit(PlayLayer* layer) {
     Session& s = g_session;
-    if (s.active && layer) {
+    if (s.active && layer && !shouldIgnorePractice(layer)) {
         onAttemptReset(layer);
     }
     if (g_activeLayer == layer) {
@@ -427,8 +486,9 @@ int mostCriticalGameMode(Session const& s) {
 }
 
 std::vector<RunRecord> topRuns(Session const& s, size_t maxCount) {
+    int minGain = minValidPercentGain();
     std::vector<RunRecord> all = s.runs;
-    if (!s.attemptRecorded && s.currentAttemptPercent - s.attemptStartPercent >= 1) {
+    if (!s.attemptRecorded && s.currentAttemptPercent - s.attemptStartPercent >= minGain) {
         all.push_back(RunRecord{s.attemptStartPercent, s.currentAttemptPercent, s.currentAttemptPractice});
     }
 
@@ -440,7 +500,7 @@ std::vector<RunRecord> topRuns(Session const& s, size_t maxCount) {
 
     std::vector<RunRecord> out;
     for (auto const& run : all) {
-        if (run.toPercent - run.fromPercent < 1) continue;
+        if (run.toPercent - run.fromPercent < minGain) continue;
         bool duplicate = false;
         for (auto const& existing : out) {
             if (existing.toPercent == run.toPercent) {
@@ -453,13 +513,14 @@ std::vector<RunRecord> topRuns(Session const& s, size_t maxCount) {
         if (out.size() >= maxCount) break;
     }
 
-    if (out.empty() && s.bestPercent >= 1) {
+    if (out.empty() && s.bestPercent >= minGain) {
         out.push_back(RunRecord{0, clampPercent(s.bestPercent), false});
     }
     return out;
 }
 
 std::vector<int> significantRunPercents(Session const& s, size_t maxCount) {
+    int minGain = minValidPercentGain();
     std::vector<int> percents;
     auto pushUnique = [&percents](int to) {
         if (to < 1) return;
@@ -468,14 +529,14 @@ std::vector<int> significantRunPercents(Session const& s, size_t maxCount) {
     };
 
     for (auto const& run : s.runs) {
-        if (run.toPercent - run.fromPercent >= 1) {
+        if (run.toPercent - run.fromPercent >= minGain) {
             pushUnique(run.toPercent);
         }
     }
-    if (!s.attemptRecorded && s.currentAttemptPercent - s.attemptStartPercent >= 1) {
+    if (!s.attemptRecorded && s.currentAttemptPercent - s.attemptStartPercent >= minGain) {
         pushUnique(s.currentAttemptPercent);
     }
-    if (percents.empty() && s.bestPercent >= 1) {
+    if (percents.empty() && s.bestPercent >= minGain) {
         pushUnique(s.bestPercent);
     }
 

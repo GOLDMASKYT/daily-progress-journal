@@ -31,6 +31,8 @@ struct Session {
     std::array<int, 100> deathMap{};
     std::array<int, kGameModeCount> deathsByMode{};
     std::vector<RunRecord> runs;
+    // Effective time spent playing the level during this session (pause excluded).
+    float playtimeSeconds = 0.f;
 
     int attemptStartPercent = 0;
     int currentAttemptPercent = 0;
@@ -50,12 +52,17 @@ struct Session {
 
 Session& session();
 
+int minValidPercentGain();
+
 void beginSession(std::string const& levelName, int levelID);
 void setActiveLayer(PlayLayer* layer);
 void ensureLevelLength(PlayLayer* layer);
 void captureLevelLength(PlayLayer* layer);
 
 int readLivePercent(PlayLayer* layer, PlayerObject* player = nullptr);
+
+void accumulatePlaytime(float dt);
+float recentValidRunsAverage(Session const& s, size_t maxCount = 20);
 
 void syncLiveProgress();
 void onLiveFrame(int percent, int gameMode, bool practice);

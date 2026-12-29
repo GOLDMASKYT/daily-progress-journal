@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "../Journal.hpp"
 #include "../Session.hpp"
 
 using namespace geode::prelude;
@@ -68,6 +69,10 @@ class $modify(DpjPlayLayer, PlayLayer) {
     // Track the live percentage every frame when the hook is available.
     void postUpdate(float dt) {
         PlayLayer::postUpdate(dt);
+
+        if (!this->m_isPaused) {
+            dpj::accumulatePlaytime(dt);
+        }
 
         PlayerObject* player = this->m_player1;
         if (!player) return;
@@ -162,7 +167,20 @@ class $modify(DpjPlayLayer, PlayLayer) {
 
     void levelComplete() {
         int mode = dpj::detectGameMode(this->m_player1);
-        dpj::onLevelComplete(mode, this->m_isPracticeMode);
+        bool practice = this->m_isPracticeMode;
+        dpj::onLevelComplete(mode, practice);
+
+        if (!practice && Mod::get()->getSettingValue<bool>("auto-save-on-complete")) {
+            auto& s = dpj::session();
+            auto& journal = dpj::Journal::get();
+            if (!journal.loaded()) journal.load();
+            if (auto* folder = journal.getOrCreateLevelFolder(s.levelName, s.levelID)) {
+                journal.saveSession(s, *folder);
+                journal.save();
+                dpj::markSessionSaved();
+            }
+        }
+
         PlayLayer::levelComplete();
     }
 
