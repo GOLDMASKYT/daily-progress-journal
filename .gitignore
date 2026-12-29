@@ -1,0 +1,8 @@
+build/
+.vscode/
+*.dll
+*.so
+*.dylib
+*.pdb
+*.exp
+*.lib

@@ -4,17 +4,12 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_OSX_ARCHITECTURES "arm64;x86_64")
 set(CMAKE_CXX_VISIBILITY_PRESET hidden)
 
-project(DailyProgressJournal VERSION 1.1.0)
+project(DailyProgressJournal VERSION 1.2.0)
 
 add_library(${PROJECT_NAME} SHARED
     src/main.cpp
-    src/Session.cpp
     src/Journal.cpp
-    src/ui/StatsPopup.cpp
-    src/ui/NewFolderPopup.cpp
-    src/ui/MoveFolderPopup.cpp
-    src/hooks/PlayLayer.cpp
-    src/hooks/PauseLayer.cpp
+    src/JournalPopup.cpp
 )
 
 if (CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
