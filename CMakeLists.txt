@@ -8,8 +8,13 @@ project(DailyProgressJournal VERSION 1.2.0)
 
 add_library(${PROJECT_NAME} SHARED
     src/main.cpp
+    src/Session.cpp
     src/Journal.cpp
-    src/JournalPopup.cpp
+    src/ui/StatsPopup.cpp
+    src/ui/NewFolderPopup.cpp
+    src/ui/MoveFolderPopup.cpp
+    src/hooks/PlayLayer.cpp
+    src/hooks/PauseLayer.cpp
 )
 
 if (CMAKE_CXX_COMPILER_ID STREQUAL "Clang")

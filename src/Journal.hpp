@@ -1,96 +1,73 @@
 #pragma once
 
 #include <array>
-#include <cstddef>
 #include <string>
 #include <vector>
 
+#include "Session.hpp"
+
 namespace dpj {
 
-constexpr int kDeathBuckets = 100;
-
-struct Run {
-    int from = 0;
-    int to = 0;
-};
-
-struct Entry {
-    long long timestamp = 0;
+struct JournalEntry {
+    std::string id;
     std::string date;
+    std::string time;
+    long long timestamp = 0;
     int bestPercent = 0;
     bool completed = false;
     int totalAttempts = 0;
     int validAttempts = 0;
-    std::array<int, kDeathBuckets> deathMap{};
-    std::vector<Run> runs;
+    std::vector<RunRecord> runs;
+    std::array<int, 100> deathMap{};
+    std::array<int, kGameModeCount> deathsByMode{};
 };
 
 struct Folder {
+    std::string id;
+    std::string parentId;
     std::string name;
     int levelID = 0;
-    std::vector<Entry> entries;
+    long long createdAt = 0;
+    std::vector<JournalEntry> entries;
 };
 
-struct Session {
-    bool active = false;
-    std::string levelName;
-    int levelID = 0;
-    int bestPercent = 0;
-    bool completed = false;
-    int totalAttempts = 0;
-    int validAttempts = 0;
-    std::array<int, kDeathBuckets> deathMap{};
-    std::vector<Run> runs;
-
-    int attemptStart = 0;
-    int attemptBest = 0;
-    bool attemptStarted = false;
-    bool attemptRecorded = false;
-
-    int handledBest = 0;
-    int handledValid = 0;
-    bool handledCompleted = false;
-
-    bool hasUnsaved() const;
-    void markHandled();
-};
-
-Session& session();
-int minValidPercent();
-
-void beginSession(std::string const& levelName, int levelID);
-void endSession();
-void onLivePercent(int percent);
-void onDeath(int percent);
-void onComplete();
-void onReset();
+int maxRunsPerEntry();
 
 class Journal {
 public:
     static Journal& get();
 
+    bool loaded() const { return m_loaded; }
     void load();
     void save();
 
+    std::vector<Folder>& folders() { return m_folders; }
     std::vector<Folder> const& folders() const { return m_folders; }
-    Folder const* findFolder(std::string const& name, int levelID) const;
-    void recordSession(Session const& session);
-    void eraseFolder(std::string const& name, int levelID);
-    void eraseEntry(std::string const& folderName, int folderLevelID, long long timestamp);
+
+    Folder* findFolderForLevel(int levelID, std::string const& levelName);
+    Folder* findFolderByName(std::string const& name);
+    Folder* findFolderById(std::string const& id);
+    Folder const* findFolderById(std::string const& id) const;
+    int folderIndexById(std::string const& id) const;
+    std::vector<int> childFolderIndices(std::string const& parentId) const;
+    std::vector<int> descendantFolderIndices(int folderIndex) const;
+    int folderTotalEntries(Folder const& folder) const;
+    bool moveFolder(int folderIndex, std::string const& newParentId);
+    Folder* createFolder(std::string const& name, int levelID = 0, std::string const& parentId = "");
+    Folder* getOrCreateLevelFolder(std::string const& levelName, int levelID);
+    bool saveSession(Session const& session, Folder& folder);
+    void deleteEntry(int folderIndex, int entryIndex);
+    void deleteFolder(int folderIndex);
     int folderBest(Folder const& folder) const;
+    std::string buildDiaryText(Session const& session) const;
 
 private:
     Journal() = default;
 
-    int findFolderIndex(std::string const& name, int levelID) const;
-    Folder* findOrCreateFolder(std::string const& name, int levelID);
-
     std::vector<Folder> m_folders;
+    bool m_loaded = false;
 };
 
-void saveActiveSession();
-std::vector<Run> sessionRuns(Session const& session);
-std::vector<Run> topRuns(std::vector<Run> const& runs, size_t maxCount);
-std::string formatRuns(std::vector<Run> const& runs, size_t maxCount);
+std::string trimText(std::string const& input);
 
 }

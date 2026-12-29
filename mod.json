@@ -10,7 +10,7 @@
   "name": "Daily Progress Journal",
   "version": "v1.2.0",
   "developer": "XGOLDENGD",
-  "description": "Track your daily level progress from the pause menu: best percentage, valid attempts, death map, top runs and saved folders per level.",
+  "description": "Track your daily level progress, analyze chokepoints, and organize your runs into custom folders directly in-game.",
   "tags": ["gameplay", "interface", "utility", "enhancement", "offline"],
   "links": {
     "homepage": "https://www.youtube.com/@X_GOLDENGD",
@@ -37,6 +37,26 @@
       "name": "Auto-Save on 100% Completion",
       "description": "Automatically save your progress to the level folder when you beat a level at 100%.",
       "default": true
+    },
+    "ignore-practice-mode": {
+      "type": "bool",
+      "name": "Ignore Practice Mode",
+      "description": "If enabled, runs and deaths in Practice Mode will not be tracked in your session stats.",
+      "default": false
+    },
+    "show-unsaved-badge": {
+      "type": "bool",
+      "name": "Show Unsaved Progress Dot",
+      "description": "Show a green notification dot on the mod icon in the pause menu when you have unsaved progress.",
+      "default": true
+    },
+    "max-runs-in-entry": {
+      "type": "int",
+      "name": "Max Runs Saved per Entry",
+      "description": "Maximum number of top runs displayed and saved inside each journal entry.",
+      "default": 5,
+      "min": 1,
+      "max": 15
     }
   },
   "dependencies": {

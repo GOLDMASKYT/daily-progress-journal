@@ -1,11 +1,8 @@
 # Changelog
 
 ## v1.2.0
-* Rewritten from scratch as three focused modules: `main.cpp`, `Journal` (session tracking and `journal.json` persistence) and `JournalPopup` (UI)
-* All added nodes use `_spr` node IDs; `JournalPopup` is laid out with `RowLayout`, `ColumnLayout` and `AnchorLayout` instead of fixed positions
-* Pause menu button is added only to `right-button-menu` and positioned through `menu->updateLayout()`
-* Simplified settings to `min-valid-percent`, `ask-on-pause` and `auto-save-on-complete`
-* New 420x260 journal popup with Current Session (best %, valid attempts, death map, top runs) and Folders views (search, chronological saves, delete confirmation)
+* Internal code cleanup and refactoring of session tracking, journal storage, and UI popups
+* Standardized UI node IDs for better mod compatibility
 
 ## v1.1.0
 * **Subfolders & Move Folder system**: organize level folders inside parent category folders with hierarchical navigation in *Folders & History*, subfolder indicators (`N folders | M saves`), nested folder creation with **+ New Folder**, and a **Move** button on every folder row opening a destination picker (including **Main Root (Top Level)** for nested folders)
