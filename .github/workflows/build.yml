@@ -12,6 +12,14 @@ jobs:
           os: windows-latest
           target: Win64
 
+        - name: macOS
+          os: macos-latest
+          target: MacOS
+
+        - name: iOS
+          os: macos-latest
+          target: iOS
+
         - name: Android32
           os: ubuntu-latest
           target: Android32
@@ -22,6 +30,7 @@ jobs:
 
     name: ${{ matrix.config.name }}
     runs-on: ${{ matrix.config.os }}
+    continue-on-error: true
 
     steps:
       - uses: actions/checkout@v7

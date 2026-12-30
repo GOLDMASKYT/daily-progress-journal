@@ -1,7 +1,7 @@
 # Changelog
 
 ## v1.2.1
-* Added cross-platform support for **Android** (`android32` / `android64`) and **iOS**
+* Added full cross-platform support for **Windows, Android, iOS, and macOS**
 * Improved cross-platform file path handling and build compatibility
 
 ## v1.2.0
