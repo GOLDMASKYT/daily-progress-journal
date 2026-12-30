@@ -8,7 +8,7 @@
   },
   "id": "xgoldengd.daily-progress-journal",
   "name": "Daily Progress Journal",
-  "version": "v1.2.0",
+  "version": "v1.2.1",
   "developer": "XGOLDENGD",
   "description": "Track your daily level progress, analyze chokepoints, and organize your runs into custom folders directly in-game.",
   "tags": ["gameplay", "interface", "utility", "enhancement", "offline"],

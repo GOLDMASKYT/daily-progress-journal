@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.2.1
+* Added cross-platform support for **Android** (`android32` / `android64`) and **iOS**
+* Improved cross-platform file path handling and build compatibility
+
 ## v1.2.0
 * Internal code cleanup and refactoring of session tracking, journal storage, and UI popups
 * Standardized UI node IDs for better mod compatibility
